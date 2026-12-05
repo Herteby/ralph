@@ -16,7 +16,8 @@
 #   RALPH_STUCK            iterations of NOTHING before the agent should STOP, and of an unchanged NOTES.md before
 #                          the script itself stops (default: 3)
 #   RALPH_SLEEP            seconds to wait between iterations (default: 0)
-#   RALPH_LIMIT_SLEEP      seconds to wait before retrying an iteration that failed on a usage/rate limit (default: 900)
+#   RALPH_LIMIT_SLEEP      fallback wait (s) before retrying an iteration that failed on a usage/rate limit, used when
+#                          the reset time in the error message can't be parsed (reset_wait.py) (default: 900)
 #   RALPH_LIMIT_WAITS      how many such waits are allowed in total before giving up (default: 40)
 #
 # Exit codes: 0 = DONE, 2 = STOP (agent gave up, see RESULT.md), 3 = max iterations reached, 4 = repeated CLI failures,
@@ -66,8 +67,15 @@ print(line[-1] if line else r.strip().splitlines()[-1][:300] if r.strip() else "
     if (( ++waits > ${RALPH_LIMIT_WAITS:-40} )); then
       echo "ralph: still hitting usage/rate limits after $((waits-1)) waits; giving up" | tee -a "$wd/log/ralph.log"; exit 4
     fi
-    echo "ralph: iteration $i hit a usage/rate limit; waiting ${RALPH_LIMIT_SLEEP:-900}s then retrying ($waits)" | tee -a "$wd/log/ralph.log"
-    sleep "${RALPH_LIMIT_SLEEP:-900}"; (( i-- )); continue
+    # Sleep until the reset time printed in the error ("resets 7:30pm (Europe/Stockholm)") plus a minute; if that
+    # can't be parsed, fall back to the fixed RALPH_LIMIT_SLEEP.
+    if w=$(cat "$wd/log/iter-$i.err" "$wd/log/iter-$i.json" 2>/dev/null | python3 -I "$here/reset_wait.py"); then
+      w=$(( w + 60 )); how="until the reported reset"
+    else
+      w=${RALPH_LIMIT_SLEEP:-900}; how="(reset time not parsed)"
+    fi
+    echo "ralph: iteration $i hit a usage/rate limit; waiting ${w}s $how, then retrying ($waits)" | tee -a "$wd/log/ralph.log"
+    sleep "$w"; (( i-- )); continue
   fi
   if (( rc != 0 )); then
     (( ++fails >= 3 )) && { echo "ralph: 3 consecutive CLI failures, see $wd/log/" | tee -a "$wd/log/ralph.log"; exit 4; }

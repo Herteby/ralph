@@ -36,7 +36,8 @@ The per-iteration instructions are in `WRAPPER.md` (placeholders `{{WORKDIR}}`, 
 `RALPH_MODEL` (e.g. `haiku` for cheap runs), `RALPH_PERMISSION_MODE` (default `acceptEdits`), `RALPH_ALLOWED`
 (default `Bash`), `RALPH_DISALLOWED` (extra deny patterns); pattern lists are separated by `;`, `RALPH_ADD_DIRS`, `RALPH_CWD`, `RALPH_STUCK` (default 3),
 `RALPH_SLEEP` (seconds between iterations), `RALPH_LIMIT_SLEEP` / `RALPH_LIMIT_WAITS` (wait-and-retry when an
-iteration fails on a usage or rate limit; defaults 900 s and 40 waits).
+iteration fails on a usage or rate limit: it sleeps until the reset time printed in the error, parsed by
+`reset_wait.py`, or `RALPH_LIMIT_SLEEP` seconds if that fails; defaults 900 s and 40 waits).
 
 ## Using it like a subagent
 
