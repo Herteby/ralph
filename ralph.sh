@@ -16,6 +16,8 @@
 #   RALPH_STUCK            iterations of NOTHING before the agent should STOP, and of an unchanged NOTES.md before
 #                          the script itself stops (default: 3)
 #   RALPH_SLEEP            seconds to wait between iterations (default: 0)
+#   RALPH_LIMIT_SLEEP      seconds to wait before retrying an iteration that failed on a usage/rate limit (default: 900)
+#   RALPH_LIMIT_WAITS      how many such waits are allowed in total before giving up (default: 40)
 #
 # Exit codes: 0 = DONE, 2 = STOP (agent gave up, see RESULT.md), 3 = max iterations reached, 4 = repeated CLI failures,
 #             5 = NOTES.md unchanged for RALPH_STUCK iterations (agent blocked or not following the protocol).
@@ -43,7 +45,7 @@ allowed=(); IFS=';' read -r -a al <<< "${RALPH_ALLOWED:-Bash}"
 for x in "${al[@]}"; do x=$(echo "$x" | sed 's/^ *//;s/ *$//'); [[ -n $x ]] && allowed+=("$x"); done
 stuck=${RALPH_STUCK:-3}; unchanged=0; last_notes=$(sha1sum "$wd/NOTES.md" | cut -d' ' -f1)
 
-fails=0
+fails=0; waits=0
 for (( i = 1; i <= max; i++ )); do
   prompt=$(sed -e "s|{{WORKDIR}}|$wd|g" -e "s|{{ITER}}|$i|g" -e "s|{{MAX}}|$max|g" -e "s|{{STUCK}}|$stuck|g" \
     "$here/WRAPPER.md")
@@ -59,6 +61,14 @@ except Exception: r=""
 line=[l for l in r.splitlines() if l.startswith("ITERATION SUMMARY:")]
 print(line[-1] if line else r.strip().splitlines()[-1][:300] if r.strip() else "(no result)")' "$wd/log/iter-$i.json")
   echo "ralph: iteration $i exit $rc — $summary" | tee -a "$wd/log/ralph.log"
+  if (( rc != 0 )) && grep -qiE 'usage limit|rate.?limit|limit (reached|exceeded)|overloaded|429|try again' \
+       "$wd/log/iter-$i.err" "$wd/log/iter-$i.json" 2>/dev/null; then
+    if (( ++waits > ${RALPH_LIMIT_WAITS:-40} )); then
+      echo "ralph: still hitting usage/rate limits after $((waits-1)) waits; giving up" | tee -a "$wd/log/ralph.log"; exit 4
+    fi
+    echo "ralph: iteration $i hit a usage/rate limit; waiting ${RALPH_LIMIT_SLEEP:-900}s then retrying ($waits)" | tee -a "$wd/log/ralph.log"
+    sleep "${RALPH_LIMIT_SLEEP:-900}"; (( i-- )); continue
+  fi
   if (( rc != 0 )); then
     (( ++fails >= 3 )) && { echo "ralph: 3 consecutive CLI failures, see $wd/log/" | tee -a "$wd/log/ralph.log"; exit 4; }
   else fails=0; fi
