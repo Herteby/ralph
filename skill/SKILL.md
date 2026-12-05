@@ -42,7 +42,7 @@ iteration doesn't redo them.
 
 The built-in deny rules block `gh issue create/comment`, `gh pr create/comment/merge/review`, `gh repo create`,
 `gh release` and `git push`. Anything else that publishes, submits or spends must be added via `RALPH_DISALLOWED`,
-e.g. `RALPH_DISALLOWED='Bash(curl -X POST:*) Bash(*site_submit.sh*)'`. Check the patterns cover how the agent would
+e.g. `RALPH_DISALLOWED='Bash(curl -X POST:*);Bash(./site_submit.sh:*)'`. Check the patterns cover how the agent would
 actually call it. The wrapper's instruction against outward actions is a backstop, not an enforcement.
 
 ## 3. Launch

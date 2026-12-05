@@ -34,7 +34,7 @@ The per-iteration instructions are in `WRAPPER.md` (placeholders `{{WORKDIR}}`, 
 ## Options (environment)
 
 `RALPH_MODEL` (e.g. `haiku` for cheap runs), `RALPH_PERMISSION_MODE` (default `acceptEdits`), `RALPH_ALLOWED`
-(default `Bash`), `RALPH_DISALLOWED` (extra deny patterns), `RALPH_ADD_DIRS`, `RALPH_CWD`, `RALPH_STUCK` (default 3),
+(default `Bash`), `RALPH_DISALLOWED` (extra deny patterns); pattern lists are separated by `;`, `RALPH_ADD_DIRS`, `RALPH_CWD`, `RALPH_STUCK` (default 3),
 `RALPH_SLEEP` (seconds between iterations).
 
 ## Using it like a subagent

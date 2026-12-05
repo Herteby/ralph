@@ -9,8 +9,8 @@
 # Environment (all optional):
 #   RALPH_MODEL            model alias/id passed to --model (default: CLI default)
 #   RALPH_PERMISSION_MODE  --permission-mode for each iteration (default: acceptEdits; headless "auto" denied writes in testing)
-#   RALPH_ALLOWED          space-separated --allowedTools patterns (default: "Bash"); deny rules below still win
-#   RALPH_DISALLOWED       extra space-separated --disallowedTools patterns (added to the safe defaults below)
+#   RALPH_ALLOWED          ;-separated --allowedTools patterns (default: "Bash"); deny rules below still win
+#   RALPH_DISALLOWED       extra ;-separated --disallowedTools patterns, e.g. "Bash(curl -X POST:*);Bash(./submit.sh:*)"
 #   RALPH_ADD_DIRS         space-separated extra directories the agent may access (--add-dir)
 #   RALPH_CWD              directory to run each iteration in (default: <workdir>)
 #   RALPH_STUCK            iterations of NOTHING before the agent should STOP, and of an unchanged NOTES.md before
@@ -33,11 +33,14 @@ disallowed=(
   "Bash(gh issue create:*)" "Bash(gh issue comment:*)" "Bash(gh pr create:*)" "Bash(gh pr comment:*)"
   "Bash(gh pr merge:*)" "Bash(gh pr review:*)" "Bash(git push:*)" "Bash(gh repo create:*)" "Bash(gh release:*)"
 )
-read -r -a extra_dis <<< "${RALPH_DISALLOWED:-}"; disallowed+=("${extra_dis[@]}")
+# Pattern lists are separated by ';' (patterns themselves may contain spaces, e.g. "Bash(curl -X POST:*)").
+IFS=';' read -r -a extra_dis <<< "${RALPH_DISALLOWED:-}"
+for x in "${extra_dis[@]}"; do x=$(echo "$x" | sed 's/^ *//;s/ *$//'); [[ -n $x ]] && disallowed+=("$x"); done
 add_dirs=(); for d in ${RALPH_ADD_DIRS:-}; do add_dirs+=(--add-dir "$d"); done
 model=(); [[ -n ${RALPH_MODEL:-} ]] && model=(--model "$RALPH_MODEL")
 cwd=${RALPH_CWD:-$wd}
-read -r -a allowed <<< "${RALPH_ALLOWED:-Bash}"
+allowed=(); IFS=';' read -r -a al <<< "${RALPH_ALLOWED:-Bash}"
+for x in "${al[@]}"; do x=$(echo "$x" | sed 's/^ *//;s/ *$//'); [[ -n $x ]] && allowed+=("$x"); done
 stuck=${RALPH_STUCK:-3}; unchanged=0; last_notes=$(sha1sum "$wd/NOTES.md" | cut -d' ' -f1)
 
 fails=0
