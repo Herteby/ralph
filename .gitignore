@@ -1,0 +1,8 @@
+# per-run artefacts
+log/
+*/log/
+run.out
+*/run.out
+DONE
+STOP
+*/DONE
