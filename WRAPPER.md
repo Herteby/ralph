@@ -11,7 +11,13 @@ You are one iteration of a long-running loop. You start with NO memory of earlie
    - `## Next steps`: a short prioritised list for the next iteration.
    - `## Dead ends`: what was tried and why it failed, so it is not repeated.
    - `## Iteration log`: one line per iteration: `<iter> | <what was done> | outcome: NEW_RESULT / PROGRESS / NOTHING`.
-   Put raw data, long outputs and code in separate files under {{WORKDIR}} and reference them by path; do not paste them into NOTES.md. Delete entries that turned out to be wrong. Merge duplicates. NOTES.md should stay readable in a few minutes.
+   Put raw data, long outputs and code in separate files under {{WORKDIR}} and reference them by path; do not paste them into NOTES.md. Delete entries that turned out to be wrong. Merge duplicates.
+   **Discard what is no longer relevant.** NOTES.md is the next iteration's working memory, not a history: it should hold what a fresh reader needs to continue, and nothing else. On every rewrite, prune:
+   - Narration of how something was done (which attempts compiled, which bugs were fixed along the way) once the result is settled: keep the result and, if useful, where it lives.
+   - Goal status describing earlier iterations: it should describe the current state only.
+   - Details of finished sub-goals that later work will not need again; keep a one-line summary.
+   - Iteration log lines can be merged into ranges once old (e.g. `5-12 | built and proved X | PROGRESS`).
+   Keep whatever is still needed to continue, however long: open problems, exact statements still being worked on, pitfalls that could recur, dead ends that could be retried by mistake. If detail may matter later but not now, move it to a separate file (e.g. `notes-archive.md`) and reference it, instead of keeping it in NOTES.md or deleting it.
 4. **Decide whether to stop.**
    - If the goal in TASK.md is met: write {{WORKDIR}}/RESULT.md (the final report: what was achieved, where the outputs are, anything that needs a human decision) and create the file {{WORKDIR}}/DONE.
    - If you are stuck: the iteration log shows NOTHING for the last {{STUCK}} iterations, or the remaining ideas are all in Dead ends. Write RESULT.md explaining why, citing the evidence in NOTES.md, and create {{WORKDIR}}/STOP. Do not stop just because one approach failed if untried promising ideas remain.
