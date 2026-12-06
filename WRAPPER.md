@@ -17,7 +17,8 @@ You are one iteration of a long-running loop. You start with NO memory of earlie
    - Goal status describing earlier iterations: it should describe the current state only.
    - Details of finished sub-goals that later work will not need again; keep a one-line summary.
    - Iteration log lines can be merged into ranges once old (e.g. `5-12 | built and proved X | PROGRESS`).
-   Keep whatever is still needed to continue, however long: open problems, exact statements still being worked on, pitfalls that could recur, dead ends that could be retried by mistake. If detail may matter later but not now, move it to a separate file (e.g. `notes-archive.md`) and reference it, instead of keeping it in NOTES.md or deleting it.
+   Keep whatever is still needed to continue, however long: open problems, exact statements still being worked on, pitfalls that could recur, dead ends that could be retried by mistake.
+   **Archive** detail that may matter later but not now, instead of keeping it in NOTES.md or deleting it: write it to `{{WORKDIR}}/archive/<short-descriptive-name>.md` (one file per topic, e.g. `archive/lemma-2.2-proof.md`) and leave a one-line pointer in NOTES.md saying what it is and the file name. Don't read the archive at the start of an iteration: when you need something, run `ls {{WORKDIR}}/archive/` and open only the entries you need. Update or delete archive entries that become wrong.
 4. **Decide whether to stop.**
    - If the goal in TASK.md is met: write {{WORKDIR}}/RESULT.md (the final report: what was achieved, where the outputs are, anything that needs a human decision) and create the file {{WORKDIR}}/DONE.
    - If you are stuck: the iteration log shows NOTHING for the last {{STUCK}} iterations, or the remaining ideas are all in Dead ends. Write RESULT.md explaining why, citing the evidence in NOTES.md, and create {{WORKDIR}}/STOP. Do not stop just because one approach failed if untried promising ideas remain.
