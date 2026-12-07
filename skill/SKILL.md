@@ -54,6 +54,8 @@ cd ~/Projects/ralph && RALPH_MODEL=<model> RALPH_ADD_DIRS="<dirs it needs>" ./ra
 ```
 
 - `max`: start modest (5–15) and raise it after seeing it work. Use `RALPH_MODEL=haiku` for cheap mechanical tasks.
+- Effort defaults to `high` (`RALPH_EFFORT`). For long mixed runs, `RALPH_MODEL=opus RALPH_MODELS="sonnet;opus"` lets each
+  iteration pick Sonnet for mechanical next steps; the choices and reasons appear in `ralph.log`.
 - `RALPH_SLEEP=<seconds>` paces long runs. `RALPH_STUCK` (default 3) sets both the agent's stop rule and the
   script's unchanged-notes check.
 - Do a short trial (max 1–2) first if the task touches anything risky or the permission setup is new.

@@ -33,11 +33,19 @@ The per-iteration instructions are in `WRAPPER.md` (placeholders `{{WORKDIR}}`, 
 
 ## Options (environment)
 
-`RALPH_MODEL` (e.g. `haiku` for cheap runs), `RALPH_PERMISSION_MODE` (default `acceptEdits`), `RALPH_ALLOWED`
+`RALPH_MODEL` (e.g. `haiku` for cheap runs), `RALPH_EFFORT` (`--effort` level, default `high`; empty for the CLI default), `RALPH_MODELS` (models each iteration may choose for the next one, cheapest first, e.g. `sonnet;opus`; see below), `RALPH_PERMISSION_MODE` (default `acceptEdits`), `RALPH_ALLOWED`
 (default `Bash`), `RALPH_DISALLOWED` (extra deny patterns); pattern lists are separated by `;`, `RALPH_ADD_DIRS`, `RALPH_CWD`, `RALPH_STUCK` (default 3),
 `RALPH_SLEEP` (seconds between iterations), `RALPH_LIMIT_SLEEP` / `RALPH_LIMIT_WAITS` (wait-and-retry when an
 iteration fails on a usage or rate limit: it sleeps until the reset time printed in the error, parsed by
 `reset_wait.py`, or `RALPH_LIMIT_SLEEP` seconds if that fails; defaults 900 s and 40 waits).
+
+## Letting the loop choose its model
+
+With `RALPH_MODELS="sonnet;opus"` (and `RALPH_MODEL=opus` as the default), each iteration is told which model it runs on
+and may write `NEXT_MODEL` (model name, then a one-line reason) to pick the next iteration's model: a cheaper one for
+mechanical steps, the strongest for design and hard steps (instructions in `MODEL_CHOICE.md`). The script validates the
+choice, logs it with the reason in `ralph.log`, and falls back to the default when the file is missing or invalid, or
+when the previous iteration ran on a non-default model and left NOTES.md unchanged.
 
 ## Using it like a subagent
 
