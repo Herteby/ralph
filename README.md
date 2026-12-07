@@ -10,7 +10,7 @@ mkdir -p ~/.claude/skills && ln -s ~/Projects/ralph/skill ~/.claude/skills/ralph
 The skill refers to the script as `~/Projects/ralph/ralph.sh`; if you clone elsewhere, adjust the paths in
 `skill/SKILL.md`. Requires the `claude` CLI (Claude Code), bash and python3.
 
-`ralph.sh <name|workdir> [max_iterations]` runs `claude -p` repeatedly. A bare name means `runs/<name>/` in this
+`ralph.sh <name|workdir> [max_iterations] [options]` runs `claude -p` repeatedly. A bare name means `runs/<name>/` in this
 repository (git-ignored, the default place for runs); anything containing a `/` is used as a path. Each iteration is a brand-new session with an
 empty context. Continuity lives only in files:
 
@@ -30,9 +30,9 @@ The per-iteration instructions are in `WRAPPER.md` (placeholders `{{WORKDIR}}`, 
 | 2 | STOP — the agent judged itself stuck, RESULT.md explains why |
 | 3 | max iterations reached |
 | 4 | 3 consecutive CLI failures |
-| 5 | NOTES.md unchanged for `RALPH_STUCK` iterations (blocked or not following the protocol) |
+| 5 | NOTES.md unchanged for `--stuck` iterations (blocked or not following the protocol) |
 | 6 | a `STOP_AFTER` file was found between iterations |
-| 7 | `RALPH_BUDGET` reached |
+| 7 | `--budget` reached |
 
 ## Controlling a running loop
 
@@ -51,27 +51,43 @@ Files in the workdir, checked between iterations (the current iteration always f
   `git --git-dir=<workdir>/log/snapshots.git --work-tree=<workdir> log --stat` shows what each iteration changed,
   `... show HEAD~3:NOTES.md` shows older notes, `... checkout <commit> -- NOTES.md` restores them.
 - Desktop notifications (`notify-send`, or `gdbus` if that is missing) on exit, when `## Needs human decision` gains
-  new content, and before a strategy review. `RALPH_NOTIFY="<command>"` replaces them (the message is passed as one
-  argument), `RALPH_NOTIFY=` disables them.
+  new content, and before a strategy review. `--notify "<command>"` replaces them (the message is passed as one
+  argument), `--notify ''` disables them.
 
 ## Strategy reviews (rut detection)
 
-Each iteration ends with `FOCUS: <sub-goal name>`. When `RALPH_RUT` (default 5) iterations in a row report the same
+Each iteration ends with `FOCUS: <sub-goal name>`. When `--rut` (default 5) iterations in a row report the same
 focus, the next iteration runs on the default model at effort `xhigh` with the instructions in `REVIEW.md`: step back,
 judge whether the sub-goal is still worth it, and change course, ask the human, or justify continuing with a
 checkpoint. This catches loops that log a little PROGRESS every time without getting anywhere.
 
-## Options (environment)
+## Options
 
-`RALPH_MODEL` (e.g. `haiku` for cheap runs), `RALPH_EFFORT` (`--effort` level, default `high`; empty for the CLI default), `RALPH_MODELS` (models each iteration may choose for the next one, cheapest first, e.g. `sonnet;opus`; see below), `RALPH_PERMISSION_MODE` (default `acceptEdits`), `RALPH_ALLOWED`
-(default `Bash`), `RALPH_DISALLOWED` (extra deny patterns); pattern lists are separated by `;`, `RALPH_ADD_DIRS`, `RALPH_CWD`, `RALPH_STUCK` (default 3),
-`RALPH_SLEEP` (seconds between iterations), `RALPH_BUDGET` (stop once this run's summed API-equivalent cost in USD reaches it), `RALPH_RUT` (default 5, 0 disables), `RALPH_SNAPSHOT` (default 1), `RALPH_NOTIFY`, `RALPH_LIMIT_SLEEP` / `RALPH_LIMIT_WAITS` (wait-and-retry when an
-iteration fails on a usage or rate limit: it sleeps until the reset time printed in the error, parsed by
-`reset_wait.py`, or `RALPH_LIMIT_SLEEP` seconds if that fails; defaults 900 s and 40 waits).
+Options are flags after the positional arguments; `ralph.sh --help` lists them all. They are saved in
+`<workdir>/ralph.conf` (`key=value` lines, lists separated by `;`) and reused by every later launch, so after the first
+launch a run is restarted with just `ralph.sh <name>`. Flags given again override the saved values and are saved in
+turn; a list flag on the command line replaces the saved list. Edit `ralph.conf` to remove a value;
+`ralph.sh <name> --show-config` prints what applies. Unknown flags and keys are errors.
+
+| flag | meaning |
+|------|---------|
+| `--model M` | default model (e.g. `haiku` for cheap runs) |
+| `--models A,B` | models each iteration may choose for the next one, cheapest first (see below) |
+| `--effort E` | `--effort` level, default `high`; `--effort ''` for the CLI default |
+| `--permission-mode P` | default `acceptEdits` |
+| `--allow P`, `--deny P`, `--add-dir D` | allowed tools (default `Bash`), extra deny patterns, extra directories; repeatable or `;`-separated |
+| `--cwd D` | directory iterations run in (default: the workdir) |
+| `--stuck N` | default 3: the agent's stop rule and the unchanged-notes check |
+| `--rut N` | default 5, 0 disables strategy reviews |
+| `--sleep S` | seconds between iterations |
+| `--budget USD` | stop once this run's summed API-equivalent cost reaches it |
+| `--snapshot 0\|1` | default 1 |
+| `--notify CMD` | notification command; `''` disables |
+| `--limit-sleep S`, `--limit-waits N` | wait-and-retry when an iteration fails on a usage or rate limit: sleep until the reset time printed in the error (parsed by `reset_wait.py`), or `--limit-sleep` seconds if that fails; defaults 900 s and 40 waits |
 
 ## Letting the loop choose its model
 
-With `RALPH_MODELS="sonnet;opus"` (and `RALPH_MODEL=opus` as the default), each iteration is told which model it runs on
+With `--models sonnet,opus` (and `--model opus` as the default), each iteration is told which model it runs on
 and may write `NEXT_MODEL` (model name, then a one-line reason) to pick the next iteration's model: a cheaper one for
 mechanical steps, the strongest for design and hard steps (instructions in `MODEL_CHOICE.md`). The script validates the
 choice, logs it with the reason in `ralph.log`, and falls back to the default when the file is missing or invalid, or
@@ -90,10 +106,10 @@ context growing; like one, only its final report needs to enter the calling sess
   before running. TASK.md cannot lift them.
 - Deny rules are command-pattern based. They do NOT cover other outward actions such as `curl -X POST` to a web API
   or a project's own submit script. The wrapper forbids outward actions unless TASK.md explicitly allows one, but that
-  is an instruction, not an enforced block: add `RALPH_DISALLOWED` patterns for anything that must be impossible.
+  is an instruction, not an enforced block: add `--deny` patterns for anything that must be impossible.
 - Headless `--permission-mode auto` denied all file writes in testing (2026-12-05), hence the `acceptEdits` default.
 - All iterations draw on the same Claude plan usage as interactive sessions; there is no budget cap on a
-  subscription plan (`--max-budget-usd` only applies to API billing). Bound runs with `max_iterations` and
-  `RALPH_SLEEP`.
+  subscription plan (`--max-budget-usd` only applies to API billing). Bound runs with `max_iterations`,
+  `--sleep` and `--budget`.
 - `test1/` is a worked example (Fibonacci in three iterations, DONE).
 - Step-by-step usage from a Claude Code session: the `ralph` skill in `skill/SKILL.md` (see Install).

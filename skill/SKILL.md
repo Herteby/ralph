@@ -41,8 +41,8 @@ iteration doesn't redo them.
 ## 2. Make outward actions impossible, not just forbidden
 
 The built-in deny rules block `gh issue create/comment`, `gh pr create/comment/merge/review`, `gh repo create`,
-`gh release` and `git push`. Anything else that publishes, submits or spends must be added via `RALPH_DISALLOWED`,
-e.g. `RALPH_DISALLOWED='Bash(curl -X POST:*);Bash(./site_submit.sh:*)'`. Check the patterns cover how the agent would
+`gh release` and `git push`. Anything else that publishes, submits or spends must be added with `--deny`,
+e.g. `--deny 'Bash(curl -X POST:*);Bash(./site_submit.sh:*)'`. Check the patterns cover how the agent would
 actually call it. The wrapper's instruction against outward actions is a backstop, not an enforcement.
 
 ## 3. Launch
@@ -50,14 +50,16 @@ actually call it. The wrapper's instruction against outward actions is a backsto
 From the session, with the Bash tool and `run_in_background: true`:
 
 ```bash
-cd ~/Projects/ralph && RALPH_MODEL=<model> RALPH_ADD_DIRS="<dirs it needs>" ./ralph.sh <name> <max> > runs/<name>/run.out 2>&1; echo "exit $?" >> runs/<name>/run.out
+cd ~/Projects/ralph && ./ralph.sh <name> <max> --model <model> --add-dir "<dir it needs>" > runs/<name>/run.out 2>&1; echo "exit $?" >> runs/<name>/run.out
 ```
 
-- `max`: start modest (5–15) and raise it after seeing it work. Use `RALPH_MODEL=haiku` for cheap mechanical tasks.
-- Effort defaults to `high` (`RALPH_EFFORT`). For long mixed runs, `RALPH_MODEL=opus RALPH_MODELS="sonnet;opus"` lets each
+- `max`: start modest (5–15) and raise it after seeing it work. Use `--model haiku` for cheap mechanical tasks.
+- Effort defaults to `high` (`--effort`). For long mixed runs, `--model opus --models sonnet,opus` lets each
   iteration pick Sonnet for mechanical next steps; the choices and reasons appear in `ralph.log`.
-- `RALPH_SLEEP=<seconds>` paces long runs. `RALPH_STUCK` (default 3) sets both the agent's stop rule and the
+- `--sleep <seconds>` paces long runs. `--stuck` (default 3) sets both the agent's stop rule and the
   script's unchanged-notes check.
+- Options are saved in `<workdir>/ralph.conf`, so relaunching is just `./ralph.sh <name>` (flags given again
+  override and are saved). `./ralph.sh <name> --show-config` shows them; `--help` lists all flags.
 - Do a short trial (max 1–2) first if the task touches anything risky or the permission setup is new.
 
 ## 4. Monitor without polling
@@ -65,7 +67,7 @@ cd ~/Projects/ralph && RALPH_MODEL=<model> RALPH_ADD_DIRS="<dirs it needs>" ./ra
 You are notified when the script exits. Don't poll. The user also gets desktop notifications on exit, on new
 `Needs human decision` content and before strategy reviews. To pause, stop or resume a running loop, use the control
 files (`touch <workdir>/PAUSE`, `rm` it to resume; `touch <workdir>/STOP_AFTER` to exit after the current iteration);
-never kill the processes. Relaunching on the same workdir continues where it left off. Use `RALPH_BUDGET` to bound a
+never kill the processes. Relaunching on the same workdir continues where it left off. Use `--budget <usd>` to bound a
 run by API-equivalent cost; `log/ralph.log` shows the cost of each iteration. If the user asks for progress, read `<workdir>/log/ralph.log`
 (one line per iteration with its summary) and `NOTES.md`, not the JSON logs.
 

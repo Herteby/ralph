@@ -1,57 +1,104 @@
 #!/usr/bin/env bash
 # ralph.sh — run Claude Code in a loop of fresh headless sessions that share memory only through files.
 #
-# Usage: ralph.sh <name|workdir> [max_iterations]
+# Usage: ralph.sh <name|workdir> [max_iterations] [options]
 #   A bare <name> means <this script's directory>/runs/<name> (the default place for runs; runs/ is git-ignored);
-#   anything containing a '/' is used as a path. The workdir must contain TASK.md (the goal). The loop maintains NOTES.md (shared memory), log/ (one JSON
-#   transcript summary per iteration) and, at the end, RESULT.md. An iteration signals completion by creating
-#   DONE (goal met) or STOP (stuck); the loop also stops at max_iterations or after repeated CLI failures.
-#   Iteration numbers continue across relaunches of the same workdir; max_iterations counts this run only.
+#   anything containing a '/' is used as a path. The workdir must contain TASK.md (the goal). The loop maintains
+#   NOTES.md (shared memory), log/ (one JSON result per iteration, ralph.log, snapshots.git) and, at the end,
+#   RESULT.md. An iteration ends the loop by creating DONE (goal met) or STOP (stuck). Iteration numbers continue
+#   across relaunches of the same workdir; max_iterations (default 20) counts this run only.
 #
-# Controlling a running loop (files in <workdir>, checked between iterations):
+# Options are saved in <workdir>/ralph.conf (key=value lines, lists separated by ';') and reused by later launches,
+# so relaunching is just `ralph.sh <name>`. Options given on the command line override the saved values and are
+# saved in turn; a list option given on the command line replaces the saved list. Edit ralph.conf to remove a value.
+#   --model M            default model (--model; default: CLI default, or the first of --models)
+#   --models A;B         models the agent may choose for the next iteration, cheapest first (also comma-separated)
+#   --effort E           --effort level (default: high; --effort '' for the CLI default)
+#   --permission-mode P  default: acceptEdits (headless "auto" denied writes in testing)
+#   --allow PATTERN      allowed tool pattern; repeatable or ;-separated (default: Bash)
+#   --deny PATTERN       extra denied tool pattern, e.g. 'Bash(curl -X POST:*)'; repeatable or ;-separated
+#   --add-dir DIR        extra directory the agent may access; repeatable or ;-separated
+#   --cwd DIR            directory each iteration runs in (default: the workdir)
+#   --stuck N            iterations of NOTHING / unchanged NOTES.md before stopping (default: 3)
+#   --rut N              same FOCUS this many times in a row -> strategy review (default: 5; 0 disables)
+#   --sleep S            seconds between iterations (default: 0)
+#   --budget USD         stop once this run's API-equivalent cost reaches USD (default: none)
+#   --snapshot 0|1       commit the workdir after each iteration to log/snapshots.git (default: 1)
+#   --notify CMD         command run with one message argument on exit, new "Needs human decision" content and
+#                        strategy reviews (default: notify-send or gdbus desktop notification; --notify '' disables)
+#   --limit-sleep S      wait before retrying after a usage limit when the reset time can't be parsed (default: 900)
+#   --limit-waits N      usage-limit waits allowed in total (default: 40)
+#   --show-config        print the effective options and exit
+#
+# Controlling a running loop (files in the workdir, checked between iterations):
 #   PAUSE        wait (checking every 30 s) until the file is removed, then continue
 #   STOP_AFTER   let the current iteration finish, then exit (code 6); the file is removed
 #
-# Environment (all optional):
-#   RALPH_MODEL            model alias/id passed to --model (default: CLI default; with RALPH_MODELS, the first listed)
-#   RALPH_MODELS           ;-separated models the agent may choose between, cheapest first, e.g. "sonnet;opus". Each
-#                          iteration may write <workdir>/NEXT_MODEL (model name, then a one-line reason) to pick the
-#                          next iteration's model; invalid or missing choices fall back to RALPH_MODEL. If an iteration
-#                          on a non-default model leaves NOTES.md unchanged, the next one uses the default.
-#   RALPH_EFFORT           --effort level for each iteration (default: high; set to empty for the CLI default)
-#   RALPH_PERMISSION_MODE  --permission-mode for each iteration (default: acceptEdits; headless "auto" denied writes in testing)
-#   RALPH_ALLOWED          ;-separated --allowedTools patterns (default: "Bash"); deny rules below still win
-#   RALPH_DISALLOWED       extra ;-separated --disallowedTools patterns, e.g. "Bash(curl -X POST:*);Bash(./submit.sh:*)"
-#   RALPH_ADD_DIRS         space-separated extra directories the agent may access (--add-dir)
-#   RALPH_CWD              directory to run each iteration in (default: <workdir>)
-#   RALPH_STUCK            iterations of NOTHING before the agent should STOP, and of an unchanged NOTES.md before
-#                          the script itself stops (default: 3)
-#   RALPH_RUT              after this many consecutive iterations reporting the same FOCUS, the next iteration is a
-#                          strategy review (REVIEW.md, effort xhigh, default model) (default: 5; 0 disables)
-#   RALPH_SLEEP            seconds to wait between iterations (default: 0)
-#   RALPH_BUDGET           stop (code 7) once this run's summed API-equivalent cost (USD, from the CLI's JSON) reaches
-#                          this amount (default: no limit)
-#   RALPH_SNAPSHOT         1 (default) commits the workdir (except log/) after every iteration to a private git
-#                          repository in log/snapshots.git, for diffs and rollback; 0 disables
-#   RALPH_NOTIFY           command run with one message argument on exit, on new "Needs human decision" content and
-#                          on strategy reviews (default: notify-send or gdbus desktop notification if available;
-#                          set to empty to disable)
-#   RALPH_LIMIT_SLEEP      fallback wait (s) before retrying an iteration that failed on a usage/rate limit, used when
-#                          the reset time in the error message can't be parsed (reset_wait.py) (default: 900)
-#   RALPH_LIMIT_WAITS      how many such waits are allowed in total before giving up (default: 40)
-#
-# Exit codes: 0 = DONE, 2 = STOP (agent gave up, see RESULT.md), 3 = max iterations reached, 4 = repeated CLI failures,
-#             5 = NOTES.md unchanged for RALPH_STUCK iterations (agent blocked or not following the protocol),
-#             6 = STOP_AFTER file, 7 = RALPH_BUDGET reached.
+# Exit codes: 0 = DONE, 1 = usage error, 2 = STOP (agent gave up, see RESULT.md), 3 = max iterations reached,
+#             4 = repeated CLI failures, 5 = NOTES.md unchanged for --stuck iterations, 6 = STOP_AFTER file,
+#             7 = --budget reached.
 set -uo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
-arg=${1:?usage: ralph.sh <name|workdir> [max_iterations]}
+die() { echo "ralph: $*" >&2; exit 1; }
+
+# --- arguments -----------------------------------------------------------------------------------------------------
+keys=(model models effort permission-mode allow deny add-dir cwd stuck rut sleep budget snapshot notify limit-sleep limit-waits)
+lists=" models allow deny add-dir "
+declare -A F=()      # options given on the command line
+pos=(); show=0
+while (( $# )); do
+  case $1 in
+    -h|--help) sed -n '2,/^set -uo/p' "$0" | sed '$d; s/^# \{0,1\}//'; exit 0;;
+    --show-config) show=1; shift;;
+    --*=*) k=${1%%=*}; k=${k#--}; v=${1#*=}; shift; set -- "--$k" "$v" "$@"; continue;;
+    --*)
+      k=${1#--}
+      [[ " ${keys[*]} " == *" $k "* ]] || die "unknown option $1 (see --help)"
+      (( $# >= 2 )) || die "option $1 needs a value"
+      v=$2; shift 2
+      [[ $k == models ]] && v=${v//,/;}
+      if [[ $lists == *" $k "* && -n ${F[$k]+x} && -n ${F[$k]} ]]; then F[$k]="${F[$k]};$v"; else F[$k]=$v; fi;;
+    -*) die "unknown option $1 (see --help)";;
+    *) pos+=("$1"); shift;;
+  esac
+done
+(( ${#pos[@]} >= 1 && ${#pos[@]} <= 2 )) || die "usage: ralph.sh <name|workdir> [max_iterations] [options] (see --help)"
+arg=${pos[0]}
 # A bare name (no '/') means a run directory under runs/ next to this script; anything else is a path.
 [[ $arg == */* ]] || arg="$here/runs/$arg"
-wd=$(cd "$arg" && pwd) || exit 1
-max=${2:-20}
-[[ -f $wd/TASK.md ]] || { echo "ralph: $wd/TASK.md not found" >&2; exit 1; }
+wd=$(cd "$arg" 2>/dev/null && pwd) || die "workdir $arg not found"
+max=${pos[1]:-20}
+[[ $max =~ ^[0-9]+$ ]] || die "max_iterations must be a number, got '$max'"
+[[ -f $wd/TASK.md ]] || die "$wd/TASK.md not found"
+for k in stuck rut sleep limit-sleep limit-waits; do
+  [[ -z ${F[$k]+x} || ${F[$k]} =~ ^[0-9]+$ ]] || die "--$k must be a whole number"
+done
+[[ -z ${F[budget]+x} || ${F[budget]} =~ ^[0-9]+(\.[0-9]+)?$ ]] || die "--budget must be a number"
+[[ -z ${F[snapshot]+x} || ${F[snapshot]} =~ ^[01]$ ]] || die "--snapshot must be 0 or 1"
+
+# --- saved options (ralph.conf) merged with the command line ----------------------------------------------------------
+declare -A C=()
+conf=$wd/ralph.conf
+if [[ -f $conf ]]; then
+  while IFS= read -r line || [[ -n $line ]]; do
+    [[ $line =~ ^[[:space:]]*(#|$) ]] && continue
+    k=${line%%=*}; k=${k//[[:space:]]/}; v=${line#*=}
+    [[ " ${keys[*]} " == *" $k "* ]] || die "unknown key '$k' in $conf"
+    C[$k]=$v
+  done < "$conf"
+fi
+for k in "${!F[@]}"; do C[$k]=${F[$k]}; done
+if (( ${#F[@]} )) || [[ ! -f $conf ]]; then
+  { echo "# ralph options for this run, reused by every launch (see ralph.sh --help). Lists are ;-separated."
+    for k in "${keys[@]}"; do [[ -n ${C[$k]+x} ]] && printf '%s=%s\n' "$k" "${C[$k]}"; done; true
+  } > "$conf.new" && mv "$conf.new" "$conf"
+fi
+opt() { if [[ -n ${C[$1]+x} ]]; then printf '%s' "${C[$1]}"; else printf '%s' "${2-}"; fi; }
+if (( show )); then
+  echo "workdir: $wd"; for k in "${keys[@]}"; do [[ -n ${C[$k]+x} ]] && printf '%s=%s\n' "$k" "${C[$k]}"; done; exit 0
+fi
+
 mkdir -p "$wd/log"; touch "$wd/NOTES.md"
 rm -f "$wd/DONE" "$wd/STOP" "$wd/STOP_AFTER" "$wd/NEXT_MODEL"
 log() { echo "ralph: $*" | tee -a "$wd/log/ralph.log"; }
@@ -59,8 +106,8 @@ log() { echo "ralph: $*" | tee -a "$wd/log/ralph.log"; }
 # --- notifications -------------------------------------------------------------------------------------------------
 notify() {
   local msg="ralph [$(basename "$wd")]: $1"
-  if [[ -n ${RALPH_NOTIFY+x} ]]; then
-    [[ -n $RALPH_NOTIFY ]] && bash -c "$RALPH_NOTIFY"' "$1"' ralph "$msg" >/dev/null 2>&1
+  if [[ -n ${C[notify]+x} ]]; then
+    [[ -n ${C[notify]} ]] && bash -c "${C[notify]}"' "$1"' ralph "$msg" >/dev/null 2>&1
   elif command -v notify-send >/dev/null; then notify-send "Ralph" "$msg" >/dev/null 2>&1
   elif command -v gdbus >/dev/null; then
     gdbus call --session --dest org.freedesktop.Notifications --object-path /org/freedesktop/Notifications \
@@ -72,14 +119,14 @@ finish() { local code=$1; shift; log "$*"; notify "$*"; exit "$code"; }
 
 # --- snapshots -----------------------------------------------------------------------------------------------------
 snap_git() { git --git-dir="$wd/log/snapshots.git" --work-tree="$wd" -c user.name=ralph -c user.email=ralph@localhost "$@"; }
-if [[ ${RALPH_SNAPSHOT:-1} == 1 ]]; then
+if [[ $(opt snapshot 1) == 1 ]]; then
   if [[ ! -d $wd/log/snapshots.git ]]; then
     git init -q --bare "$wd/log/snapshots.git" && printf 'log/\nPAUSE\nSTOP_AFTER\nNEXT_MODEL\n' > "$wd/log/snapshots.git/info/exclude"
     snap_git config core.bare false
   fi
 fi
 snapshot() {
-  [[ ${RALPH_SNAPSHOT:-1} == 1 ]] || return 0
+  [[ $(opt snapshot 1) == 1 ]] || return 0
   snap_git add -A >/dev/null 2>&1 && { snap_git diff --cached --quiet || snap_git commit -qm "$1" >/dev/null 2>&1; }
   return 0
 }
@@ -92,18 +139,19 @@ disallowed=(
   "Bash(gh pr merge:*)" "Bash(gh pr review:*)" "Bash(git push:*)" "Bash(gh repo create:*)" "Bash(gh release:*)"
 )
 # Pattern lists are separated by ';' (patterns themselves may contain spaces, e.g. "Bash(curl -X POST:*)").
-IFS=';' read -r -a extra_dis <<< "${RALPH_DISALLOWED:-}"
+IFS=';' read -r -a extra_dis <<< "$(opt deny)"
 for x in "${extra_dis[@]}"; do x=$(echo "$x" | sed 's/^ *//;s/ *$//'); [[ -n $x ]] && disallowed+=("$x"); done
-add_dirs=(); for d in ${RALPH_ADD_DIRS:-}; do add_dirs+=(--add-dir "$d"); done
-models=(); IFS=';' read -r -a ml <<< "${RALPH_MODELS:-}"
+add_dirs=(); IFS=';' read -r -a ad <<< "$(opt add-dir)"
+for d in "${ad[@]}"; do d=$(echo "$d" | sed 's/^ *//;s/ *$//'); [[ -n $d ]] && add_dirs+=(--add-dir "$d"); done
+models=(); IFS=';' read -r -a ml <<< "$(opt models)"
 for x in "${ml[@]}"; do x=$(echo "$x" | sed 's/^ *//;s/ *$//'); [[ -n $x ]] && models+=("$x"); done
-default_model=${RALPH_MODEL:-${models[0]:-}}
-default_effort=${RALPH_EFFORT-high}
-cwd=${RALPH_CWD:-$wd}
-allowed=(); IFS=';' read -r -a al <<< "${RALPH_ALLOWED:-Bash}"
+default_model=$(opt model "${models[0]:-}")
+default_effort=$(opt effort high)
+cwd=$(opt cwd "$wd")
+allowed=(); IFS=';' read -r -a al <<< "$(opt allow Bash)"
 for x in "${al[@]}"; do x=$(echo "$x" | sed 's/^ *//;s/ *$//'); [[ -n $x ]] && allowed+=("$x"); done
-stuck=${RALPH_STUCK:-3}; unchanged=0; last_notes=$(sha1sum "$wd/NOTES.md" | cut -d' ' -f1)
-rut=${RALPH_RUT:-5}; focus_prev=""; focus_count=0; review_next=0
+stuck=$(opt stuck 3); unchanged=0; last_notes=$(sha1sum "$wd/NOTES.md" | cut -d' ' -f1)
+rut=$(opt rut 5); focus_prev=""; focus_count=0; review_next=0
 
 # Needs-human-decision content: notify when it changes to something non-empty.
 nhd() { awk '/^## /{p = ($0 ~ /^## Needs human decision/)} p && !/^## / && NF' "$wd/NOTES.md" 2>/dev/null; }
@@ -179,7 +227,7 @@ for (( i = start; i <= last; i++ )); do
 
   # --- run -------------------------------------------------------------------------------------------------------
   log "iteration $i/$last started $(date '+%F %T') [model ${cur_model:-default}, effort ${cur_effort:-default}]$choice_note"
-  ( cd "$cwd" && claude -p "$prompt" --output-format json --permission-mode "${RALPH_PERMISSION_MODE:-acceptEdits}" \
+  ( cd "$cwd" && claude -p "$prompt" --output-format json --permission-mode "$(opt permission-mode acceptEdits)" \
       --add-dir "$wd" "${add_dirs[@]}" "${model[@]}" "${effort[@]}" --allowedTools "${allowed[@]}" \
       --disallowedTools "${disallowed[@]}" < /dev/null ) > "$wd/log/iter-$i.json" 2> "$wd/log/iter-$i.err"
   rc=$?
@@ -201,13 +249,13 @@ print("%.4f" % c, f, s.replace("\n"," "))' "$wd/log/iter-$i.json")
   # --- usage limits: wait for the reset and retry the same iteration --------------------------------------------
   if (( rc != 0 )) && grep -qiE 'usage limit|session limit|rate.?limit|limit (reached|exceeded)|overloaded|429|try again' \
        "$wd/log/iter-$i.err" "$wd/log/iter-$i.json" 2>/dev/null; then
-    (( ++waits > ${RALPH_LIMIT_WAITS:-40} )) && finish 4 "still hitting usage/rate limits after $((waits-1)) waits; giving up"
+    (( ++waits > $(opt limit-waits 40) )) && finish 4 "still hitting usage/rate limits after $((waits-1)) waits; giving up"
     # Sleep until the reset time printed in the error ("resets 7:30pm (Europe/Stockholm)") plus a minute; if that
-    # can't be parsed, fall back to the fixed RALPH_LIMIT_SLEEP.
+    # can't be parsed, fall back to the fixed --limit-sleep.
     if w=$(cat "$wd/log/iter-$i.err" "$wd/log/iter-$i.json" 2>/dev/null | python3 -I "$here/reset_wait.py"); then
       w=$(( w + 60 )); how="until the reported reset"
     else
-      w=${RALPH_LIMIT_SLEEP:-900}; how="(reset time not parsed)"
+      w=$(opt limit-sleep 900); how="(reset time not parsed)"
     fi
     log "iteration $i hit a usage/rate limit; waiting ${w}s $how, then retrying ($waits)"
     sleep "$w"; (( i-- )); retry=1; continue
@@ -221,8 +269,9 @@ print("%.4f" % c, f, s.replace("\n"," "))' "$wd/log/iter-$i.json")
   # --- end conditions ---------------------------------------------------------------------------------------------
   if [[ -f $wd/DONE ]]; then cat "$wd/RESULT.md" 2>/dev/null; finish 0 "DONE after iteration $i (\$$spent this run)"; fi
   if [[ -f $wd/STOP ]]; then cat "$wd/RESULT.md" 2>/dev/null; finish 2 "STOP after iteration $i: see RESULT.md"; fi
-  if [[ -n ${RALPH_BUDGET:-} ]] && python3 -I -c 'import sys; sys.exit(0 if float(sys.argv[1]) >= float(sys.argv[2]) else 1)' "$spent" "$RALPH_BUDGET"; then
-    finish 7 "budget reached: \$$spent of \$$RALPH_BUDGET after iteration $i"
+  budget=$(opt budget)
+  if [[ -n $budget ]] && python3 -I -c 'import sys; sys.exit(0 if float(sys.argv[1]) >= float(sys.argv[2]) else 1)' "$spent" "$budget"; then
+    finish 7 "budget reached: \$$spent of \$$budget after iteration $i"
   fi
   nhd_now=$(nhd | sha1sum | cut -d' ' -f1)
   if [[ $nhd_now != "$nhd_last" ]]; then
@@ -236,13 +285,13 @@ print("%.4f" % c, f, s.replace("\n"," "))' "$wd/log/iter-$i.json")
     (( ++unchanged >= stuck )) && finish 5 "NOTES.md unchanged for $stuck iterations: stopping (blocked agent?); see $wd/log/"
   else unchanged=0; last_notes=$now; prev_notes_changed=1; fi
 
-  # --- rut detection: the same FOCUS for RALPH_RUT iterations in a row -> next iteration is a strategy review ------
+  # --- rut detection: the same FOCUS for --rut iterations in a row -> next iteration is a strategy review ------
   if (( is_review )); then focus_count=0; focus_prev=""
   elif [[ $focus != "-" && $focus == "$focus_prev" ]]; then (( focus_count++ ))
   else focus_prev=$focus; focus_count=1; fi
   if (( rut > 0 && focus_count >= rut )); then
     review_next=1; notify "same focus '$focus_prev' for $focus_count iterations: next iteration is a strategy review"
   fi
-  (( ${RALPH_SLEEP:-0} > 0 )) && sleep "$RALPH_SLEEP"
+  pause=$(opt sleep 0); (( pause > 0 )) && sleep "$pause"
 done
 finish 3 "reached max iterations ($last) without DONE/STOP; latest notes in $wd/NOTES.md"
