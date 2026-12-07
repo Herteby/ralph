@@ -9,3 +9,4 @@ STOP
 
 # workdirs of real runs (private)
 runs/
+__pycache__/
