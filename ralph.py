@@ -27,7 +27,7 @@ HERE = Path(__file__).resolve().parent
 ALWAYS_DENY = ["Bash(gh issue create:*)", "Bash(gh issue comment:*)", "Bash(gh pr create:*)", "Bash(gh pr comment:*)",
                "Bash(gh pr merge:*)", "Bash(gh pr review:*)", "Bash(git push:*)", "Bash(gh repo create:*)",
                "Bash(gh release:*)"]
-LIMIT_RE = re.compile(r"usage limit|session limit|rate.?limit|limit (reached|exceeded)|overloaded|429|try again", re.I)
+LIMIT_RE = re.compile(r"usage limit|session limit|weekly limit|hit your [a-z ]{0,20}limit|rate.?limit|limit (reached|exceeded)|overloaded|429|try again", re.I)
 NETWORK_RE = re.compile(r"unable to connect|ENOTFOUND|ECONNRESET|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN|fetch failed|"
                         r"network error|socket hang up", re.I)
 LISTS = {"models", "allow", "deny", "add-dir"}
