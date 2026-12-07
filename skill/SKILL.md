@@ -1,11 +1,11 @@
 ---
 name: ralph
-description: Run a long, autonomous task as a loop of fresh Claude Code sessions that share memory only through a notes file (~/Projects/ralph/ralph.sh). Use when work needs many steps or hours (searches, sweeps, iterative research, large refactors) and would otherwise bloat one session's context, or when the user asks for a "ralph loop", a fresh-session loop, or a long-running background worker. Not for short tasks a normal subagent can finish.
+description: Run a long, autonomous task as a loop of fresh Claude Code sessions that share memory only through a notes file (~/Projects/ralph/ralph.py). Use when work needs many steps or hours (searches, sweeps, iterative research, large refactors) and would otherwise bloat one session's context, or when the user asks for a "ralph loop", a fresh-session loop, or a long-running background worker. Not for short tasks a normal subagent can finish.
 ---
 
 # Ralph loop: long tasks as fresh sessions with a notes file
 
-The tool is `~/Projects/ralph/ralph.sh <name|workdir> [max_iterations]`; a bare name means `~/Projects/ralph/runs/<name>/`. Each iteration is a new headless `claude -p` session
+The tool is `~/Projects/ralph/ralph.py <name|workdir> [max_iterations]`; a bare name means `~/Projects/ralph/runs/<name>/`. Each iteration is a new headless `claude -p` session
 with an empty context: it reads `TASK.md` and `NOTES.md`, does one bounded unit of work, rewrites `NOTES.md`, and ends
 the loop by creating `DONE` (goal met) or `STOP` (stuck), with a `RESULT.md` report. The per-iteration instructions
 live in `~/Projects/ralph/WRAPPER.md`; options and exit codes are in `~/Projects/ralph/README.md`. Read the README
@@ -50,7 +50,7 @@ actually call it. The wrapper's instruction against outward actions is a backsto
 From the session, with the Bash tool and `run_in_background: true`:
 
 ```bash
-cd ~/Projects/ralph && ./ralph.sh <name> <max> --model <model> --add-dir "<dir it needs>" > runs/<name>/run.out 2>&1; echo "exit $?" >> runs/<name>/run.out
+cd ~/Projects/ralph && ./ralph.py <name> <max> --model <model> --add-dir "<dir it needs>" > runs/<name>/run.out 2>&1; echo "exit $?" >> runs/<name>/run.out
 ```
 
 - `max`: start modest (5–15) and raise it after seeing it work. Use `--model haiku` for cheap mechanical tasks.
@@ -58,8 +58,8 @@ cd ~/Projects/ralph && ./ralph.sh <name> <max> --model <model> --add-dir "<dir i
   iteration pick Sonnet for mechanical next steps; the choices and reasons appear in `ralph.log`.
 - `--sleep <seconds>` paces long runs. `--stuck` (default 3) sets both the agent's stop rule and the
   script's unchanged-notes check.
-- Options are saved in `<workdir>/ralph.conf`, so relaunching is just `./ralph.sh <name>` (flags given again
-  override and are saved). `./ralph.sh <name> --show-config` shows them; `--help` lists all flags.
+- Options are saved in `<workdir>/ralph.conf`, so relaunching is just `./ralph.py <name>` (flags given again
+  override and are saved). `./ralph.py <name> --show-config` shows them; `--help` lists all flags.
 - Do a short trial (max 1–2) first if the task touches anything risky or the permission setup is new.
 
 ## 4. Monitor without polling

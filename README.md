@@ -7,10 +7,10 @@ git clone https://github.com/Herteby/ralph ~/Projects/ralph
 mkdir -p ~/.claude/skills && ln -s ~/Projects/ralph/skill ~/.claude/skills/ralph
 ```
 
-The skill refers to the script as `~/Projects/ralph/ralph.sh`; if you clone elsewhere, adjust the paths in
-`skill/SKILL.md`. Requires the `claude` CLI (Claude Code), bash and python3.
+The skill refers to the script as `~/Projects/ralph/ralph.py`; if you clone elsewhere, adjust the paths in
+`skill/SKILL.md`. Requires the `claude` CLI (Claude Code), Python 3.9+ and git.
 
-`ralph.sh <name|workdir> [max_iterations] [options]` runs `claude -p` repeatedly. A bare name means `runs/<name>/` in this
+`ralph.py <name|workdir> [max_iterations] [options]` runs `claude -p` repeatedly. A bare name means `runs/<name>/` in this
 repository (git-ignored, the default place for runs); anything containing a `/` is used as a path. Each iteration is a brand-new session with an
 empty context. Continuity lives only in files:
 
@@ -29,7 +29,7 @@ The per-iteration instructions are in `WRAPPER.md` (placeholders `{{WORKDIR}}`, 
 | 0 | DONE — goal met, RESULT.md printed |
 | 2 | STOP — the agent judged itself stuck, RESULT.md explains why |
 | 3 | max iterations reached |
-| 4 | 3 consecutive CLI failures |
+| 4 | 3 consecutive CLI failures, or more than `--limit-waits` usage-limit/network waits |
 | 5 | NOTES.md unchanged for `--stuck` iterations (blocked or not following the protocol) |
 | 6 | a `STOP_AFTER` file was found between iterations |
 | 7 | `--budget` reached |
@@ -63,11 +63,11 @@ checkpoint. This catches loops that log a little PROGRESS every time without get
 
 ## Options
 
-Options are flags after the positional arguments; `ralph.sh --help` lists them all. They are saved in
+Options are flags after the positional arguments; `ralph.py --help` lists them all. They are saved in
 `<workdir>/ralph.conf` (`key=value` lines, lists separated by `;`) and reused by every later launch, so after the first
-launch a run is restarted with just `ralph.sh <name>`. Flags given again override the saved values and are saved in
+launch a run is restarted with just `ralph.py <name>`. Flags given again override the saved values and are saved in
 turn; a list flag on the command line replaces the saved list. Edit `ralph.conf` to remove a value;
-`ralph.sh <name> --show-config` prints what applies. Unknown flags and keys are errors.
+`ralph.py <name> --show-config` prints what applies. Unknown flags and keys are errors.
 
 | flag | meaning |
 |------|---------|
@@ -83,7 +83,7 @@ turn; a list flag on the command line replaces the saved list. Edit `ralph.conf`
 | `--budget USD` | stop once this run's summed API-equivalent cost reaches it |
 | `--snapshot 0\|1` | default 1 |
 | `--notify CMD` | notification command; `''` disables |
-| `--limit-sleep S`, `--limit-waits N` | wait-and-retry when an iteration fails on a usage or rate limit: sleep until the reset time printed in the error (parsed by `reset_wait.py`), or `--limit-sleep` seconds if that fails; defaults 900 s and 40 waits |
+| `--limit-sleep S`, `--limit-waits N` | wait-and-retry when an iteration fails on a usage or rate limit (sleep until the reset time printed in the error, or `--limit-sleep` seconds if it can't be parsed) or a network error (back off 1, 2, 4 … 15 minutes); defaults 900 s and 40 waits in total |
 
 ## Letting the loop choose its model
 
@@ -95,7 +95,7 @@ when the previous iteration ran on a non-default model and left NOTES.md unchang
 
 ## Using it like a subagent
 
-From a Claude Code session: write `TASK.md` into a fresh workdir, start `ralph.sh` with `run_in_background`, and read
+From a Claude Code session: write `TASK.md` into a fresh workdir, start `ralph.py` with `run_in_background`, and read
 `RESULT.md` when the completion notification arrives. Unlike a subagent it can run many iterations without its
 context growing; like one, only its final report needs to enter the calling session.
 
