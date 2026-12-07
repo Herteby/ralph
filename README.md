@@ -10,7 +10,8 @@ mkdir -p ~/.claude/skills && ln -s ~/Projects/ralph/skill ~/.claude/skills/ralph
 The skill refers to the script as `~/Projects/ralph/ralph.sh`; if you clone elsewhere, adjust the paths in
 `skill/SKILL.md`. Requires the `claude` CLI (Claude Code), bash and python3.
 
-`ralph.sh <workdir> [max_iterations]` runs `claude -p` repeatedly. Each iteration is a brand-new session with an
+`ralph.sh <name|workdir> [max_iterations]` runs `claude -p` repeatedly. A bare name means `runs/<name>/` in this
+repository (git-ignored, the default place for runs); anything containing a `/` is used as a path. Each iteration is a brand-new session with an
 empty context. Continuity lives only in files:
 
 - `TASK.md` — the goal, written by you (or by a calling agent). Never edited by the loop.

@@ -6,3 +6,6 @@ run.out
 DONE
 STOP
 */DONE
+
+# workdirs of real runs (private)
+runs/

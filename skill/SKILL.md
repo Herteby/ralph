@@ -5,7 +5,7 @@ description: Run a long, autonomous task as a loop of fresh Claude Code sessions
 
 # Ralph loop: long tasks as fresh sessions with a notes file
 
-The tool is `~/Projects/ralph/ralph.sh <workdir> [max_iterations]`. Each iteration is a new headless `claude -p` session
+The tool is `~/Projects/ralph/ralph.sh <name|workdir> [max_iterations]`; a bare name means `~/Projects/ralph/runs/<name>/`. Each iteration is a new headless `claude -p` session
 with an empty context: it reads `TASK.md` and `NOTES.md`, does one bounded unit of work, rewrites `NOTES.md`, and ends
 the loop by creating `DONE` (goal met) or `STOP` (stuck), with a `RESULT.md` report. The per-iteration instructions
 live in `~/Projects/ralph/WRAPPER.md`; options and exit codes are in `~/Projects/ralph/README.md`. Read the README
@@ -22,7 +22,7 @@ if anything below is unclear.
 
 ## 1. Set up the work directory
 
-Create a fresh directory (e.g. `~/Projects/<project>/ralph-<topic>/`) and write `TASK.md`. A good TASK.md has:
+Create a fresh directory under `~/Projects/ralph/runs/` (e.g. `~/Projects/ralph/runs/<topic>/`; `runs/` is git-ignored) and write `TASK.md`. A good TASK.md has:
 
 - **Goal and done criterion:** concrete and checkable ("every candidate in candidates.txt has a line in LOG.md").
   Without a clear criterion the loop can't decide DONE.
@@ -50,7 +50,7 @@ actually call it. The wrapper's instruction against outward actions is a backsto
 From the session, with the Bash tool and `run_in_background: true`:
 
 ```bash
-cd ~/Projects/ralph && RALPH_MODEL=<model> RALPH_ADD_DIRS="<dirs it needs>" ./ralph.sh <workdir> <max> > <workdir>/run.out 2>&1; echo "exit $?" >> <workdir>/run.out
+cd ~/Projects/ralph && RALPH_MODEL=<model> RALPH_ADD_DIRS="<dirs it needs>" ./ralph.sh <name> <max> > runs/<name>/run.out 2>&1; echo "exit $?" >> runs/<name>/run.out
 ```
 
 - `max`: start modest (5–15) and raise it after seeing it work. Use `RALPH_MODEL=haiku` for cheap mechanical tasks.

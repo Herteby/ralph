@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # ralph.sh — run Claude Code in a loop of fresh headless sessions that share memory only through files.
 #
-# Usage: ralph.sh <workdir> [max_iterations]
-#   <workdir> must contain TASK.md (the goal). The loop maintains NOTES.md (shared memory), log/ (one JSON
+# Usage: ralph.sh <name|workdir> [max_iterations]
+#   A bare <name> means <this script's directory>/runs/<name> (the default place for runs; runs/ is git-ignored);
+#   anything containing a '/' is used as a path. The workdir must contain TASK.md (the goal). The loop maintains NOTES.md (shared memory), log/ (one JSON
 #   transcript summary per iteration) and, at the end, RESULT.md. An iteration signals completion by creating
 #   DONE (goal met) or STOP (stuck); the loop also stops at max_iterations or after repeated CLI failures.
 #   Iteration numbers continue across relaunches of the same workdir; max_iterations counts this run only.
@@ -45,7 +46,10 @@
 set -uo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
-wd=$(cd "${1:?usage: ralph.sh <workdir> [max_iterations]}" && pwd) || exit 1
+arg=${1:?usage: ralph.sh <name|workdir> [max_iterations]}
+# A bare name (no '/') means a run directory under runs/ next to this script; anything else is a path.
+[[ $arg == */* ]] || arg="$here/runs/$arg"
+wd=$(cd "$arg" && pwd) || exit 1
 max=${2:-20}
 [[ -f $wd/TASK.md ]] || { echo "ralph: $wd/TASK.md not found" >&2; exit 1; }
 mkdir -p "$wd/log"; touch "$wd/NOTES.md"
