@@ -30,12 +30,41 @@ The per-iteration instructions are in `WRAPPER.md` (placeholders `{{WORKDIR}}`, 
 | 3 | max iterations reached |
 | 4 | 3 consecutive CLI failures |
 | 5 | NOTES.md unchanged for `RALPH_STUCK` iterations (blocked or not following the protocol) |
+| 6 | a `STOP_AFTER` file was found between iterations |
+| 7 | `RALPH_BUDGET` reached |
+
+## Controlling a running loop
+
+Files in the workdir, checked between iterations (the current iteration always finishes):
+
+- `touch <workdir>/PAUSE`: pause before the next iteration; `rm` it to continue.
+- `touch <workdir>/STOP_AFTER`: exit after the current iteration (also works while paused).
+- Relaunching on the same workdir continues the iteration numbering (`max_iterations` counts the new run only), so
+  logs are never overwritten and NOTES.md carries on as before.
+
+## Monitoring and history
+
+- `log/ralph.log` has one start line per iteration (model, effort, why a model was chosen) and one result line (the
+  iteration's API-equivalent cost, the run total so far, and its summary).
+- Every iteration's workdir state (except `log/`) is committed to a private git repository in `log/snapshots.git`:
+  `git --git-dir=<workdir>/log/snapshots.git --work-tree=<workdir> log --stat` shows what each iteration changed,
+  `... show HEAD~3:NOTES.md` shows older notes, `... checkout <commit> -- NOTES.md` restores them.
+- Desktop notifications (`notify-send`, or `gdbus` if that is missing) on exit, when `## Needs human decision` gains
+  new content, and before a strategy review. `RALPH_NOTIFY="<command>"` replaces them (the message is passed as one
+  argument), `RALPH_NOTIFY=` disables them.
+
+## Strategy reviews (rut detection)
+
+Each iteration ends with `FOCUS: <sub-goal name>`. When `RALPH_RUT` (default 5) iterations in a row report the same
+focus, the next iteration runs on the default model at effort `xhigh` with the instructions in `REVIEW.md`: step back,
+judge whether the sub-goal is still worth it, and change course, ask the human, or justify continuing with a
+checkpoint. This catches loops that log a little PROGRESS every time without getting anywhere.
 
 ## Options (environment)
 
 `RALPH_MODEL` (e.g. `haiku` for cheap runs), `RALPH_EFFORT` (`--effort` level, default `high`; empty for the CLI default), `RALPH_MODELS` (models each iteration may choose for the next one, cheapest first, e.g. `sonnet;opus`; see below), `RALPH_PERMISSION_MODE` (default `acceptEdits`), `RALPH_ALLOWED`
 (default `Bash`), `RALPH_DISALLOWED` (extra deny patterns); pattern lists are separated by `;`, `RALPH_ADD_DIRS`, `RALPH_CWD`, `RALPH_STUCK` (default 3),
-`RALPH_SLEEP` (seconds between iterations), `RALPH_LIMIT_SLEEP` / `RALPH_LIMIT_WAITS` (wait-and-retry when an
+`RALPH_SLEEP` (seconds between iterations), `RALPH_BUDGET` (stop once this run's summed API-equivalent cost in USD reaches it), `RALPH_RUT` (default 5, 0 disables), `RALPH_SNAPSHOT` (default 1), `RALPH_NOTIFY`, `RALPH_LIMIT_SLEEP` / `RALPH_LIMIT_WAITS` (wait-and-retry when an
 iteration fails on a usage or rate limit: it sleeps until the reset time printed in the error, parsed by
 `reset_wait.py`, or `RALPH_LIMIT_SLEEP` seconds if that fails; defaults 900 s and 40 waits).
 

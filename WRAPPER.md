@@ -30,4 +30,4 @@ You are one iteration of a long-running loop. You start with NO memory of earlie
 - Don't modify files outside {{WORKDIR}} unless TASK.md says where you may write.
 - Be honest in the notes: record failures and uncertainty as such; never mark something Verified that you did not check.
 - This session ends the moment you stop responding: no notification about a background job will ever reach you. Never end an iteration "waiting" for a background command. Either wait for it before finishing (e.g. a loop that checks `kill -0 <pid>` every 30 s, or run it in the foreground), or, if it can't finish within this iteration, record in NOTES.md that it is still running, with its PID and output file, so the next iteration can check on it.
-- End your final message with one line: `ITERATION SUMMARY: <one sentence>`.
+- End your final message with two lines: `FOCUS: <short name of the sub-goal you worked on>` (reuse exactly the same name while you keep working on the same sub-goal; record the current name in `## Goal status`), then `ITERATION SUMMARY: <one sentence>`.

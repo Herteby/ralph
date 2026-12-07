@@ -62,7 +62,11 @@ cd ~/Projects/ralph && RALPH_MODEL=<model> RALPH_ADD_DIRS="<dirs it needs>" ./ra
 
 ## 4. Monitor without polling
 
-You are notified when the script exits. Don't poll. If the user asks for progress, read `<workdir>/log/ralph.log`
+You are notified when the script exits. Don't poll. The user also gets desktop notifications on exit, on new
+`Needs human decision` content and before strategy reviews. To pause, stop or resume a running loop, use the control
+files (`touch <workdir>/PAUSE`, `rm` it to resume; `touch <workdir>/STOP_AFTER` to exit after the current iteration);
+never kill the processes. Relaunching on the same workdir continues where it left off. Use `RALPH_BUDGET` to bound a
+run by API-equivalent cost; `log/ralph.log` shows the cost of each iteration. If the user asks for progress, read `<workdir>/log/ralph.log`
 (one line per iteration with its summary) and `NOTES.md`, not the JSON logs.
 
 ## 5. Read the result
