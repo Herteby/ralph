@@ -29,7 +29,7 @@ ALWAYS_DENY = ["Bash(gh issue create:*)", "Bash(gh issue comment:*)", "Bash(gh p
                "Bash(gh release:*)"]
 LIMIT_RE = re.compile(r"usage limit|session limit|weekly limit|hit your [a-z ]{0,20}limit|rate.?limit|limit (reached|exceeded)|overloaded|429|try again", re.I)
 NETWORK_RE = re.compile(r"unable to connect|ENOTFOUND|ECONNRESET|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN|fetch failed|"
-                        r"network error|socket hang up", re.I)
+                        r"network error|socket hang up|timed out|timeout", re.I)
 LISTS = {"models", "allow", "deny", "add-dir"}
 
 
