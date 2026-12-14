@@ -11,7 +11,7 @@ so relaunching is just `ralph.py NAME`. Options given again override the saved v
 a list option given on the command line replaces the saved list. Edit ralph.conf to remove a value.
 
 Control a running loop with files in the workdir, checked between iterations:
-  PAUSE       wait (checking every 30 s) until the file is removed
+  PAUSE       wait (checking every 30 s) until the file is removed; also before retrying after a limit or network error
   STOP_AFTER  let the current iteration finish, then exit (code 6)
 
 Exit codes: 0 DONE, 1 usage error, 2 STOP (see RESULT.md), 3 max iterations reached, 4 repeated CLI failures or
@@ -173,16 +173,16 @@ def main():
     i = start
     while i <= last:
         # --- between iterations: stop-after / pause ---------------------------------------------------------------
-        if not retry:
-            def stop_after(when):
-                if (wd / "STOP_AFTER").exists():
-                    (wd / "STOP_AFTER").unlink(); finish(6, f"stopped by STOP_AFTER {when}")
-            stop_after(f"before iteration {i}")
-            if (wd / "PAUSE").exists():
-                log(f"paused before iteration {i} (remove {wd}/PAUSE to continue)")
-                while (wd / "PAUSE").exists():
-                    time.sleep(30); stop_after("while paused")
-                log(f"resumed {datetime.now():%F %T}")
+        # (PAUSE is also honoured before a retry after a limit or network error; STOP_AFTER waits for a real end)
+        def stop_after(when):
+            if (wd / "STOP_AFTER").exists():
+                (wd / "STOP_AFTER").unlink(); finish(6, f"stopped by STOP_AFTER {when}")
+        if not retry: stop_after(f"before iteration {i}")
+        if (wd / "PAUSE").exists():
+            log(f"paused before {'retrying ' if retry else ''}iteration {i} (remove {wd}/PAUSE to continue)")
+            while (wd / "PAUSE").exists():
+                time.sleep(30); stop_after("while paused")
+            log(f"resumed {datetime.now():%F %T}")
 
         # --- this iteration's model and effort (a retry after a limit or network error keeps them) ---------------
         note = ""

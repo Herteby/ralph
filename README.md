@@ -38,7 +38,7 @@ The per-iteration instructions are in `WRAPPER.md` (placeholders `{{WORKDIR}}`, 
 
 Files in the workdir, checked between iterations (the current iteration always finishes):
 
-- `touch <workdir>/PAUSE`: pause before the next iteration; `rm` it to continue.
+- `touch <workdir>/PAUSE`: pause before the next iteration (or before retrying one after a usage limit or network error); `rm` it to continue.
 - `touch <workdir>/STOP_AFTER`: exit after the current iteration (also works while paused).
 - Relaunching on the same workdir continues the iteration numbering (`max_iterations` counts the new run only), so
   logs are never overwritten and NOTES.md carries on as before.
