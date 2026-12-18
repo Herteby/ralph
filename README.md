@@ -82,6 +82,7 @@ turn; a list flag on the command line replaces the saved list. Edit `ralph.conf`
 | `--sleep S` | seconds between iterations |
 | `--budget USD` | stop once this run's summed API-equivalent cost reaches it |
 | `--snapshot 0\|1` | default 1 |
+| `--awake 0\|1` | block idle suspend while an iteration runs (`gnome-session-inhibit` or `systemd-inhibit`); default 1 |
 | `--notify CMD` | notification command; `''` disables |
 | `--limit-sleep S`, `--limit-waits N` | wait-and-retry when an iteration fails on a usage or rate limit (sleep until the reset time printed in the error, or `--limit-sleep` seconds if it can't be parsed) or a network error (back off 1, 2, 4 … 15 minutes); defaults 900 s and 40 waits in total |
 

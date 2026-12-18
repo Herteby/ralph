@@ -57,12 +57,20 @@ def parse_args():
     o("--sleep", type=int, help="seconds between iterations (default 0)")
     o("--budget", type=float, help="stop once this launch's API-equivalent cost reaches this many USD")
     o("--snapshot", choices=["0", "1"], help="commit the workdir after each iteration to log/snapshots.git (default 1)")
+    o("--awake", choices=["0", "1"], help="block idle suspend while an iteration runs, via gnome-session-inhibit or "
+                                          "systemd-inhibit (default 1; a manual suspend or closed lid still works)")
     o("--notify", help="command run with the message as its argument on exit, new 'Needs human decision' content "
                        "and strategy reviews (default: desktop notification; '' disables)")
     o("--limit-sleep", type=int, help="wait when a usage-limit reset time can't be parsed (default 900)")
     o("--limit-waits", type=int, help="usage-limit and network waits allowed in total (default 40)")
     o("--show-config", action="store_true", help="print the effective options and exit")
     return p.parse_args()
+
+
+def wait(seconds):
+    """Sleep by the wall clock: time.sleep() alone doesn't count time the machine spends suspended."""
+    end = time.time() + seconds
+    while (left := end - time.time()) > 0: time.sleep(min(left, 30))
 
 
 def split(v):
@@ -79,7 +87,7 @@ def main():
 
     # --- saved options (ralph.conf) merged with the command line --------------------------------------------------
     keys = ["model", "models", "effort", "permission-mode", "allow", "deny", "add-dir", "cwd", "stuck", "rut",
-            "sleep", "budget", "snapshot", "notify", "limit-sleep", "limit-waits"]
+            "sleep", "budget", "snapshot", "awake", "notify", "limit-sleep", "limit-waits"]
     conf, C = wd / "ralph.conf", {}
     if conf.exists():
         for line in conf.read_text().splitlines():
@@ -105,6 +113,12 @@ def main():
     models = split(C.get("models", ""))
     default_model, default_effort = C.get("model", models[0] if models else ""), C.get("effort", "high")
     snapshots = C.get("snapshot", "1") == "1"
+    awake = []  # command prefix that keeps the machine from suspending when idle while an iteration runs
+    if C.get("awake", "1") == "1":
+        if shutil.which("gnome-session-inhibit"):
+            awake = ["gnome-session-inhibit", "--inhibit", "suspend:idle", "--reason", "ralph iteration running"]
+        elif shutil.which("systemd-inhibit"):
+            awake = ["systemd-inhibit", "--what=idle", "--who=ralph", "--why=ralph iteration running", "--mode=block"]
     cwd = C.get("cwd") or str(wd)
 
     (wd / "log").mkdir(exist_ok=True)
@@ -181,7 +195,7 @@ def main():
         if (wd / "PAUSE").exists():
             log(f"paused before {'retrying ' if retry else ''}iteration {i} (remove {wd}/PAUSE to continue)")
             while (wd / "PAUSE").exists():
-                time.sleep(30); stop_after("while paused")
+                wait(30); stop_after("while paused")
             log(f"resumed {datetime.now():%F %T}")
 
         # --- this iteration's model and effort (a retry after a limit or network error keeps them) ---------------
@@ -217,7 +231,7 @@ def main():
         cmd += ["--allowedTools", *split(C.get("allow", "Bash")), "--disallowedTools", *ALWAYS_DENY, *split(C.get("deny", ""))]
         jf, ef = wd / "log" / f"iter-{i}.json", wd / "log" / f"iter-{i}.err"
         with open(jf, "w") as out, open(ef, "w") as err:
-            rc = subprocess.run(cmd, cwd=cwd, stdin=subprocess.DEVNULL, stdout=out, stderr=err).returncode
+            rc = subprocess.run(awake + cmd, cwd=cwd, stdin=subprocess.DEVNULL, stdout=out, stderr=err).returncode
         try: d = json.loads(jf.read_text())
         except ValueError: d = {}
         result = (d.get("result") or "") if isinstance(d, dict) else ""
@@ -239,7 +253,7 @@ def main():
             elif (r := reset_wait(errtext)) is not None: w, why = r + 60, "usage limit; until the reported reset"
             else: w, why = limit_sleep, "usage limit; reset time not parsed"
             log(f"iteration {i}: {why}; waiting {w}s, then retrying ({waits})")
-            time.sleep(w); retry = True; continue
+            wait(w); retry = True; continue
         net_fails, fails = 0, (fails + 1 if rc != 0 else 0)
         if fails >= 3: finish(4, f"3 consecutive CLI failures, see {wd}/log/")
 
@@ -270,7 +284,7 @@ def main():
         if rut > 0 and focus_count >= rut:
             review_next = True
             notify(f"same focus '{focus_prev}' for {focus_count} iterations: next iteration is a strategy review")
-        if pause > 0: time.sleep(pause)
+        if pause > 0: wait(pause)
         i += 1
     finish(3, f"reached max iterations ({last}) without DONE/STOP; latest notes in {notes}")
 
